@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Global Conquest - Risiko Map</title>
+    <!-- Caricamento Tailwind per l'interfaccia veloce -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        :root {
+            --faction-red: #ef4444;
+            --faction-blue: #3b82f6;
+            --faction-green: #22c55e;
+            --faction-yellow: #eab308;
+            
+            --cont-na: #fef08a; /* Nord America */
+            --cont-sa: #bbf7d0; /* Sud America */
+            --cont-eu: #bfdbfe; /* Europa */
+            --cont-afr: #fed7aa; /* Africa */
+            --cont-as: #fecaca;  /* Asia */
+            --cont-oc: #e9d5ff;  /* Oceania */
+        }
+
+        html, body {
+            margin: 0; padding: 0; height: 100%; width: 100%;
+            overflow: hidden; background-color: #0f172a; color: #f8fafc;
+            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+            touch-action: manipulation;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Bandierine SVG ad alta definizione */
+        .hd-flag {
+            box-shadow: 0 2px 4px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.3);
+            border: 1px solid rgba(0,0,0,0.8);
+            border-radius: 2px;
+        }
+
+        /* Nodi della Mappa (Territori) */
+        .map-node {
+            cursor: pointer;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease;
+            transform-origin: center;
+        }
+        .map-node:hover {
+            transform: scale(1.15);
+            filter: drop-shadow(0 0 10px rgba(255,255,255,0.3));
+        }
+        .map-node.selected-source {
+            animation: pulse-source 1.5s infinite;
+        }
+        .map-node.selected-target {
+            animation: pulse-target 1.5s infinite;
+        }
+
+        @keyframes pulse-source {
+            0% { filter: drop-shadow(0 0 0px var(--faction-red)); transform: scale(1.1); }
+            50% { filter: drop-shadow(0 0 20px var(--faction-red)); transform: scale(1.15); }
+            100% { filter: drop-shadow(0 0 0px var(--faction-red)); transform: scale(1.1); }
+        }
+        
+        @keyframes pulse-target {
+            0% { filter: drop-shadow(0 0 0px var(--faction-yellow)); transform: scale(1.1); }
+            50% { filter: drop-shadow(0 0 20px var(--faction-yellow)); transform: scale(1.15); }
+            100% { filter: drop-shadow(0 0 0px var(--faction-yellow)); transform: scale(1.1); }
+        }
+
+        /* Effetti Testo Fluttuante per i Danni */
+        .damage-text {
+            animation: floatUp 1s forwards ease-out;
+            pointer-events: none;
+            font-weight: 900;
+            font-size: 24px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-40px) scale(1.5); opacity: 0; }
+        }
+
+        /* Area Mappa */
+        #map-wrapper {
+            background: radial-gradient(circle at center, #1e293b 0%, #020617 100%);
+            /* Pattern griglia tattica */
+            background-image: linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+        }
+        
+        svg#world-map {
+            min-width: 1200px;
+            min-height: 800px;
+        }
+
+        /* Dadi Fisici CSS */
+        .dice {
+            width: 50px; height: 50px;
+            border-radius: 10px;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.4), 0 6px 10px rgba(0,0,0,0.5);
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            padding: 5px;
+            gap: 2px;
+            align-items: center;
+            justify-items: center;
+            position: relative;
+            transition: transform 0.3s ease;
+        }
+        .dice::after {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            border-radius: 10px; box-shadow: inset 0 2px 2px rgba(255,255,255,0.4);
+            pointer-events: none;
+        }
+        .dice .dot {
+            width: 10px; height: 10px;
+            background-color: white;
+            border-radius: 50%;
+            display: none;
+            box-shadow: inset 0 2px 3px rgba(0,0,0,0.4);
+        }
+        
+        /* Layout Dadi */
+        .dice[data-val="1"] .dot:nth-child(5) { display: block; }
+        .dice[data-val="2"] .dot:nth-child(1), .dice[data-val="2"] .dot:nth-child(9) { display: block; }
+        .dice[data-val="3"] .dot:nth-child(1), .dice[data-val="3"] .dot:nth-child(5), .dice[data-val="3"] .dot:nth-child(9) { display: block; }
+        .dice[data-val="4"] .dot:nth-child(1), .dice[data-val="4"] .dot:nth-child(3), .dice[data-val="4"] .dot:nth-child(7), .dice[data-val="4"] .dot:nth-child(9) { display: block; }
+        .dice[data-val="5"] .dot:nth-child(1), .dice[data-val="5"] .dot:nth-child(3), .dice[data-val="5"] .dot:nth-child(5), .dice[data-val="5"] .dot:nth-child(7), .dice[data-val="5"] .dot:nth-child(9) { display: block; }
+        .dice[data-val="6"] .dot:nth-child(1), .dice[data-val="6"] .dot:nth-child(3), .dice[data-val="6"] .dot:nth-child(4), .dice[data-val="6"] .dot:nth-child(6), .dice[data-val="6"] .dot:nth-child(7), .dice[data-val="6"] .dot:nth-child(9) { display: block; }
+
+        .dice.red { background: linear-gradient(135deg, #ef4444 0%, #991b1b 100%); }
+        .dice.blue { background: linear-gradient(135deg, #3b82f6 0%, #1e3a8a 100%); }
+        .dice.lost { opacity: 0.4; filter: grayscale(0.8); transform: scale(0.9); }
+        .dice.won { border: 2px solid #fbbf24; transform: scale(1.1); z-index: 10; box-shadow: 0 0 15px rgba(251, 191, 36, 0.8); }
+
+        .rolling { animation: roll-dice 0.5s infinite linear; }
+        @keyframes roll-dice {
+            0% { transform: rotate(0deg) scale(1); }
+            25% { transform: rotate(90deg) scale(1.1); }
+            50% { transform: rotate(180deg) scale(0.9); }
+            75% { transform: rotate(270deg) scale(1.1); }
+            100% { transform: rotate(360deg) scale(1); }
+        }
+
+        /* Notifiche Custom */
+        #game-alert {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            transform: translateY(-150%);
+        }
+        #game-alert.show {
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body class="flex flex-col lg:flex-row h-screen w-screen overflow-hidden text-sm md:text-base select-none">
+
+    <div id="game-alert" class="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 bg-slate-800 text-white border-2 border-slate-600 px-6 py-3 rounded-lg shadow-2xl flex items-center gap-3 min-w-[300px] max-w-[90vw]">
+        <div id="alert-icon" class="text-2xl">⚠️</div>
+        <div class="flex-1">
+            <h4 id="alert-title" class="font-bold uppercase tracking-wider text-xs text-slate-400">System</h4>
+            <p id="alert-msg" class="font-semibold text-lg">Message goes here</p>
+        </div>
+    </div>
+
+    <main class="flex-1 flex flex-col h-full bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-700 relative z-0">
+        
+        <!-- Header -->
+        <header class="p-3 bg-slate-800/90 backdrop-blur-md flex justify-between items-center shadow-md z-10 absolute top-0 w-full">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-red-600 rounded-full border-2 border-slate-300 shadow-[0_0_15px_rgba(239,68,68,0.6)] animate-pulse"></div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-black uppercase tracking-widest text-slate-100" data-i18n="title">Risiko</h1>
+                    <p class="text-xs md:text-sm text-red-400 font-bold uppercase tracking-wider" data-i18n="turn_status">Turn: Red Player</p>
+                </div>
+            </div>
+            
+            <!-- Lingue -->
+            <div class="flex gap-2 bg-slate-900 p-1 rounded-lg border border-slate-700">
+                <button onclick="setLang('en')" class="lang-btn hover:opacity-80 transition" title="English">
+                    <svg class="hd-flag w-6 h-4 md:w-8 md:h-5" viewBox="0 0 60 30"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>
+                </button>
+                <button onclick="setLang('es')" class="lang-btn hover:opacity-80 transition" title="Español">
+                    <svg class="hd-flag w-6 h-4 md:w-8 md:h-5" viewBox="0 0 750 500"><rect width="750" height="500" fill="#c60b1e"/><rect y="125" width="750" height="250" fill="#ffc400"/></svg>
+                </button>
+                <button onclick="setLang('pt')" class="lang-btn hover:opacity-80 transition" title="Português">
+                    <svg class="hd-flag w-6 h-4 md:w-8 md:h-5" viewBox="0 0 600 400"><rect width="600" height="400" fill="#006600"/><rect x="240" width="360" height="400" fill="#ff0000"/><circle cx="240" cy="200" r="85" fill="#ffff00"/></svg>
+                </button>
+                <button onclick="setLang('it')" class="lang-btn hover:opacity-80 transition" title="Italiano">
+                    <svg class="hd-flag w-6 h-4 md:w-8 md:h-5" viewBox="0 0 3 2"><rect width="1" height="2" fill="#009246"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#ce2b37"/></svg>
+                </button>
+            </div>
+        </header>
+
+        <div id="map-wrapper" class="flex-1 w-full h-full overflow-auto pt-16 lg:pt-20">
+            <!-- Disegniamo la mappa in un viewBox ampio per ospitare tutti i nodi e farla scalare -->
+            <svg id="world-map" viewBox="0 0 1200 800" class="w-full h-full block mx-auto origin-top-left">
+                
+                <!-- Silhouettes Continenti Astratte (Per dare il feeling del tabellone) -->
+                <g opacity="0.08" stroke="#ffffff" stroke-width="2" stroke-linejoin="round">
+                    <!-- Nord America --> <path d="M 100 100 L 450 50 L 550 250 L 300 400 L 200 300 Z" fill="var(--cont-na)" />
+                    <!-- Sud America --> <path d="M 300 450 L 450 500 L 400 700 L 300 650 Z" fill="var(--cont-sa)" />
+                    <!-- Europa --> <path d="M 500 100 L 750 100 L 700 350 L 500 350 Z" fill="var(--cont-eu)" />
+                    <!-- Africa --> <path d="M 520 400 L 750 400 L 800 650 L 600 700 Z" fill="var(--cont-afr)" />
+                    <!-- Asia --> <path d="M 750 100 L 1150 100 L 1100 450 L 750 450 Z" fill="var(--cont-as)" />
+                    <!-- Oceania --> <path d="M 900 500 L 1150 500 L 1100 700 L 900 700 Z" fill="var(--cont-oc)" />
+                </g>
+
+                <!-- Linee di connessione (generate via JS) -->
+                <g id="connections-layer" stroke="#475569" stroke-width="4" stroke-dasharray="8,6" opacity="0.6"></g>
+                
+                <!-- Nodi dei Territori (Cararmati e Dati) -->
+                <g id="territories-layer"></g>
+                
+                <!-- Effetti Danni Fluttuanti -->
+                <g id="fx-layer"></g>
+            </svg>
+        </div>
+    </main>
+
+    <aside class="w-full lg:w-[400px] h-auto lg:h-full bg-slate-800 flex flex-col shadow-2xl z-20 absolute bottom-0 lg:relative flex-shrink-0 border-t lg:border-t-0 border-slate-600">
+        
+        <div class="p-4 border-b border-slate-700 bg-slate-900 shadow-md">
+            <h2 class="text-xl font-black text-slate-200 uppercase tracking-widest text-center" data-i18n="actions_title">War Room</h2>
+        </div>
+
+        <div class="p-4 flex-1 flex flex-col gap-4 overflow-y-auto no-scrollbar pb-24 lg:pb-4">
+            
+            <!-- Messaggio Istruzioni -->
+            <div id="status-message" class="bg-blue-900/40 p-4 rounded-xl border border-blue-500/50 text-blue-300 font-semibold text-center shadow-inner transition-colors duration-300">
+                <span data-i18n="msg_select_source" class="text-base md:text-lg">Select an owned territory to attack from.</span>
+            </div>
+
+            <div id="panel-source" class="bg-slate-900/80 p-4 rounded-xl border-l-4 border-red-500 shadow-lg hidden relative overflow-hidden">
+                <div class="absolute -right-4 -top-4 w-20 h-20 bg-red-500/10 rounded-full blur-xl"></div>
+                <span class="text-xs text-red-400 block mb-1 font-black uppercase tracking-widest" data-i18n="lbl_attacker">Attacker</span>
+                <div class="flex justify-between items-end">
+                    <span id="name-source" class="font-black text-white text-xl md:text-2xl truncate pr-2">---</span>
+                    <div class="flex items-center flex-col">
+                        <span class="text-slate-500 text-[10px] uppercase font-bold" data-i18n="armies_count">Armies</span>
+                        <span id="armies-source" class="font-black text-red-100 text-2xl bg-red-600 px-3 py-1 rounded-md shadow-[0_0_10px_rgba(239,68,68,0.5)]">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VS Divider -->
+            <div id="panel-vs" class="hidden relative h-6 flex items-center justify-center">
+                <div class="absolute w-full h-[1px] bg-gradient-to-r from-transparent via-slate-500 to-transparent"></div>
+                <span class="bg-slate-800 px-4 text-slate-400 font-black italic z-10 uppercase text-sm">VS</span>
+            </div>
+
+            <div id="panel-target" class="bg-slate-900/80 p-4 rounded-xl border-l-4 border-blue-500 shadow-lg hidden relative overflow-hidden">
+                <div class="absolute -right-4 -top-4 w-20 h-20 bg-blue-500/10 rounded-full blur-xl"></div>
+                <span class="text-xs text-blue-400 block mb-1 font-black uppercase tracking-widest" data-i18n="lbl_defender">Defender</span>
+                <div class="flex justify-between items-end">
+                    <span id="name-target" class="font-black text-white text-xl md:text-2xl truncate pr-2">---</span>
+                    <div class="flex items-center flex-col">
+                        <span class="text-slate-500 text-[10px] uppercase font-bold" data-i18n="armies_count">Armies</span>
+                        <span id="armies-target" class="font-black text-blue-100 text-2xl bg-blue-600 px-3 py-1 rounded-md shadow-[0_0_10px_rgba(59,130,246,0.5)]">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="panel-combat" class="hidden flex-col gap-4 mt-2">
+                <div class="bg-slate-950 p-4 rounded-xl border border-slate-700 shadow-inner relative">
+                    <!-- Decorazione -->
+                    <div class="absolute left-1/2 top-0 bottom-0 w-[1px] bg-slate-800 -translate-x-1/2"></div>
+                    
+                    <div class="flex justify-between items-center relative z-10">
+                        <!-- Dadi Attaccante (Rosso) -->
+                        <div class="flex flex-col gap-2 items-center flex-1" id="dice-attacker">
+                            <!-- Generati via JS -->
+                        </div>
+                        
+                        <!-- Dadi Difensore (Blu) -->
+                        <div class="flex flex-col gap-2 items-center flex-1" id="dice-defender">
+                            <!-- Generati via JS -->
+                        </div>
+                    </div>
+                </div>
+                
+                <button id="btn-roll" onclick="executeCombat()" class="w-full bg-yellow-500 hover:bg-yellow-400 text-slate-900 font-black text-xl py-4 rounded-xl shadow-[0_6px_0_#b45309] hover:shadow-[0_2px_0_#b45309] hover:translate-y-[4px] transition-all active:scale-95 flex items-center justify-center gap-3 uppercase tracking-widest relative overflow-hidden group">
+                    <div class="absolute inset-0 w-full h-full bg-white/20 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite]"></div>
+                    <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>
+                    <span data-i18n="btn_roll">Roll Dice!</span>
+                </button>
+            </div>
+            
+        </div>
+
+        <!-- Bottoni Finali -->
+        <div class="p-4 bg-slate-900 border-t border-slate-700 flex gap-3 z-30 relative bg-opacity-95 backdrop-blur">
+            <button onclick="resetSelection()" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 md:py-4 px-2 rounded-lg shadow-lg border border-slate-600 transition active:scale-95 text-center text-sm md:text-base uppercase tracking-wider" data-i18n="btn_cancel">Cancel</button>
+            <button onclick="endTurn()" class="flex-1 bg-green-700 hover:bg-green-600 text-white font-bold py-3 md:py-4 px-2 rounded-lg shadow-lg border border-green-600 transition active:scale-95 text-center text-sm md:text-base uppercase tracking-wider flex items-center justify-center gap-2">
+                <span data-i18n="btn_pass">End Turn</span>
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+            </button>
+        </div>
+    </aside>
+
+    <script>
+        
+        // ==========================================
+        // 1. LINGUA E TRADUZIONI
+        // ==========================================
+        const i18n = {
+            en: {
+                title: "Global Risk", turn_status: "Turn: Red Player", actions_title: "War Room",
+                lbl_attacker: "Attacker", lbl_defender: "Defender", armies_count: "Armies",
+                btn_roll: "Roll Dice!", btn_cancel: "Cancel", btn_pass: "End Turn",
+                msg_select_source: "Select one of your territories (Red) to attack from.",
+                msg_select_target: "Select an adjacent enemy territory to attack.",
+                msg_combat_ready: "Target locked. Roll the dice!",
+                alert_conquered: "Territory Conquered!",
+                alert_not_enough: "Not enough armies to attack.",
+                alert_turn_end: "Turn ended. Armies reinforced!"
+            },
+            es: {
+                title: "Riesgo Global", turn_status: "Turno: Jugador Rojo", actions_title: "Sala de Guerra",
+                lbl_attacker: "Atacante", lbl_defender: "Defensor", armies_count: "Ejércitos",
+                btn_roll: "¡Lanzar Dados!", btn_cancel: "Cancelar", btn_pass: "Pasar Turno",
+                msg_select_source: "Selecciona uno de tus territorios (Rojo) para atacar.",
+                msg_select_target: "Selecciona un territorio enemigo adyacente.",
+                msg_combat_ready: "Objetivo fijado. ¡Lanza los dados!",
+                alert_conquered: "¡Territorio Conquistado!",
+                alert_not_enough: "No hay suficientes ejércitos.",
+                alert_turn_end: "Turno finalizado. ¡Refuerzos recibidos!"
+            },
+            pt: {
+                title: "Risco Global", turn_status: "Turno: Jogador Vermelho", actions_title: "Sala de Guerra",
+                lbl_attacker: "Atacante", lbl_defender: "Defensor", armies_count: "Exércitos",
+                btn_roll: "Lançar Dados!", btn_cancel: "Cancelar", btn_pass: "Passar Turno",
+                msg_select_source: "Selecione um de seus territórios (Vermelho) para atacar.",
+                msg_select_target: "Selecione um território inimigo adjacente.",
+                msg_combat_ready: "Alvo fixado. Lance os dados!",
+                alert_conquered: "Território Conquistado!",
+                alert_not_enough: "Exércitos insuficientes.",
+                alert_turn_end: "Turno encerrado. Reforços recebidos!"
+            },
+            it: {
+                title: "Risiko Globale", turn_status: "Turno: Giocatore Rosso", actions_title: "Sala di Guerra",
+                lbl_attacker: "Attaccante", lbl_defender: "Difensore", armies_count: "Armate",
+                btn_roll: "Lancia i Dadi!", btn_cancel: "Annulla", btn_pass: "Passa Turno",
+                msg_select_source: "Seleziona un tuo territorio (Rosso) da cui attaccare.",
+                msg_select_target: "Seleziona un territorio nemico confinante.",
+                msg_combat_ready: "Bersaglio agganciato. Lancia i dadi!",
+                alert_conquered: "Territorio Conquistato!",
+                alert_not_enough: "Armate insufficienti per attaccare.",
+                alert_turn_end: "Turno concluso. Armate rinforzate!"
+            }
+        };
+
+        let currentLang = 'en';
+        
+        function detectLanguage() {
+            const userLang = navigator.language || navigator.userLanguage;
+            const shortLang = userLang.substring(0, 2).toLowerCase();
+            if (['en', 'es', 'pt', 'it'].includes(shortLang)) currentLang = shortLang;
+            document.documentElement.lang = currentLang;
+            applyTranslations();
+        }
+
+        function setLang(langCode) {
+            currentLang = langCode;
+            document.documentElement.lang = currentLang;
+            applyTranslations();
+            updateUIStatus(); // Ricarica messaggi di stato
+        }
+
+        function applyTranslations() {
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (i18n[currentLang][key]) el.innerText = i18n[currentLang][key];
+            });
+        }
+
+        function showAlert(msgKey, type = 'info') {
+            const alertEl = document.getElementById('game-alert');
+            const msg = i18n[currentLang][msgKey] || msgKey;
+            
+            document.getElementById('alert-msg').innerText = msg;
+            
+            if (type === 'success') {
+                alertEl.className = "fixed top-20 left-1/2 transform -translate-x-1/2 z-50 bg-green-800 text-green-100 border-2 border-green-400 px-6 py-3 rounded-lg shadow-[0_10px_30px_rgba(34,197,94,0.4)] flex items-center gap-3 min-w-[300px] max-w-[90vw] transition-transform duration-300 show";
+                document.getElementById('alert-icon').innerText = "🏆";
+                document.getElementById('alert-title').innerText = "Vittoria";
+            } else if (type === 'error') {
+                alertEl.className = "fixed top-20 left-1/2 transform -translate-x-1/2 z-50 bg-red-900 text-red-100 border-2 border-red-500 px-6 py-3 rounded-lg shadow-[0_10px_30px_rgba(239,68,68,0.4)] flex items-center gap-3 min-w-[300px] max-w-[90vw] transition-transform duration-300 show";
+                document.getElementById('alert-icon').innerText = "⛔";
+                document.getElementById('alert-title').innerText = "Errore";
+            } else {
+                alertEl.className = "fixed top-20 left-1/2 transform -translate-x-1/2 z-50 bg-blue-900 text-blue-100 border-2 border-blue-500 px-6 py-3 rounded-lg shadow-[0_10px_30px_rgba(59,130,246,0.4)] flex items-center gap-3 min-w-[300px] max-w-[90vw] transition-transform duration-300 show";
+                document.getElementById('alert-icon').innerText = "ℹ️";
+                document.getElementById('alert-title').innerText = "Info";
+            }
+
+            // Nascondi dopo 3 secondi
+            setTimeout(() => {
+                alertEl.classList.remove('show');
+            }, 3000);
+        }
+
+        
+        const fColors = { red: '#ef4444', blue: '#3b82f6', green: '#22c55e', yellow: '#eab308' };
+
+        // Dati dei 42 territori classici mappati su una griglia 1200x800
+        const mapData = {
+            // NORD AMERICA
+            alaska: { name: 'Alaska', x: 120, y: 150, cont: 'na', owner: 'red', armies: 5, adj: ['nw_terr', 'alberta', 'kamchatka'] },
+            nw_terr: { name: 'NW Territory', x: 260, y: 130, cont: 'na', owner: 'blue', armies: 2, adj: ['alaska', 'alberta', 'ontario', 'greenland'] },
+            greenland: { name: 'Greenland', x: 480, y: 100, cont: 'na', owner: 'yellow', armies: 1, adj: ['nw_terr', 'ontario', 'quebec', 'iceland'] },
+            alberta: { name: 'Alberta', x: 230, y: 220, cont: 'na', owner: 'red', armies: 3, adj: ['alaska', 'nw_terr', 'ontario', 'western_us'] },
+            ontario: { name: 'Ontario', x: 330, y: 230, cont: 'na', owner: 'green', armies: 4, adj: ['nw_terr', 'greenland', 'alberta', 'quebec', 'western_us', 'eastern_us'] },
+            quebec: { name: 'Quebec', x: 440, y: 220, cont: 'na', owner: 'blue', armies: 2, adj: ['greenland', 'ontario', 'eastern_us'] },
+            western_us: { name: 'Western US', x: 240, y: 320, cont: 'na', owner: 'red', armies: 8, adj: ['alberta', 'ontario', 'eastern_us', 'central_am'] },
+            eastern_us: { name: 'Eastern US', x: 360, y: 340, cont: 'na', owner: 'yellow', armies: 2, adj: ['ontario', 'quebec', 'western_us', 'central_am'] },
+            central_am: { name: 'Central America', x: 280, y: 440, cont: 'na', owner: 'red', armies: 3, adj: ['western_us', 'eastern_us', 'venezuela'] },
+            
+            // SUD AMERICA
+            venezuela: { name: 'Venezuela', x: 330, y: 530, cont: 'sa', owner: 'blue', armies: 2, adj: ['central_am', 'peru', 'brazil'] },
+            peru: { name: 'Peru', x: 310, y: 640, cont: 'sa', owner: 'green', armies: 3, adj: ['venezuela', 'brazil', 'argentina'] },
+            brazil: { name: 'Brazil', x: 440, y: 590, cont: 'sa', owner: 'yellow', armies: 5, adj: ['venezuela', 'peru', 'argentina', 'n_afr'] },
+            argentina: { name: 'Argentina', x: 360, y: 730, cont: 'sa', owner: 'red', armies: 1, adj: ['peru', 'brazil'] },
+
+            // EUROPA
+            iceland: { name: 'Iceland', x: 550, y: 180, cont: 'eu', owner: 'blue', armies: 2, adj: ['greenland', 'gb', 'scand'] },
+            gb: { name: 'Great Britain', x: 520, y: 270, cont: 'eu', owner: 'red', armies: 6, adj: ['iceland', 'scand', 'north_eu', 'west_eu'] },
+            scand: { name: 'Scandinavia', x: 630, y: 170, cont: 'eu', owner: 'yellow', armies: 3, adj: ['iceland', 'gb', 'north_eu', 'russia'] },
+            north_eu: { name: 'Northern EU', x: 610, y: 260, cont: 'eu', owner: 'green', armies: 4, adj: ['gb', 'scand', 'west_eu', 'south_eu', 'russia'] },
+            west_eu: { name: 'Western EU', x: 530, y: 360, cont: 'eu', owner: 'blue', armies: 2, adj: ['gb', 'north_eu', 'south_eu', 'n_afr'] },
+            south_eu: { name: 'Southern EU', x: 630, y: 350, cont: 'eu', owner: 'red', armies: 5, adj: ['north_eu', 'west_eu', 'russia', 'n_afr', 'egypt', 'middle_east'] },
+            russia: { name: 'Russia', x: 730, y: 230, cont: 'eu', owner: 'yellow', armies: 6, adj: ['scand', 'north_eu', 'south_eu', 'ural', 'afghan', 'middle_east'] },
+
+            // AFRICA
+            n_afr: { name: 'North Africa', x: 550, y: 470, cont: 'af', owner: 'green', armies: 3, adj: ['brazil', 'west_eu', 'south_eu', 'egypt', 'e_afr', 'congo'] },
+            egypt: { name: 'Egypt', x: 660, y: 440, cont: 'af', owner: 'blue', armies: 2, adj: ['south_eu', 'n_afr', 'e_afr', 'middle_east'] },
+            e_afr: { name: 'East Africa', x: 730, y: 530, cont: 'af', owner: 'red', armies: 4, adj: ['n_afr', 'egypt', 'congo', 's_afr', 'madagascar', 'middle_east'] },
+            congo: { name: 'Congo', x: 640, y: 580, cont: 'af', owner: 'yellow', armies: 1, adj: ['n_afr', 'e_afr', 's_afr'] },
+            s_afr: { name: 'South Africa', x: 650, y: 690, cont: 'af', owner: 'green', armies: 2, adj: ['congo', 'e_afr', 'madagascar'] },
+            madagascar: { name: 'Madagascar', x: 780, y: 670, cont: 'af', owner: 'blue', armies: 1, adj: ['e_afr', 's_afr'] },
+
+            // ASIA
+            ural: { name: 'Ural', x: 830, y: 190, cont: 'as', owner: 'red', armies: 3, adj: ['russia', 'siberia', 'afghan', 'china'] },
+            siberia: { name: 'Siberia', x: 920, y: 150, cont: 'as', owner: 'yellow', armies: 2, adj: ['ural', 'yakutsk', 'irkutsk', 'mongolia', 'china'] },
+            yakutsk: { name: 'Yakutsk', x: 1030, y: 130, cont: 'as', owner: 'green', armies: 1, adj: ['siberia', 'kamchatka', 'irkutsk'] },
+            kamchatka: { name: 'Kamchatka', x: 1120, y: 140, cont: 'as', owner: 'blue', armies: 4, adj: ['alaska', 'yakutsk', 'irkutsk', 'mongolia', 'japan'] },
+            irkutsk: { name: 'Irkutsk', x: 1000, y: 220, cont: 'as', owner: 'red', armies: 3, adj: ['siberia', 'yakutsk', 'kamchatka', 'mongolia'] },
+            mongolia: { name: 'Mongolia', x: 990, y: 300, cont: 'as', owner: 'yellow', armies: 2, adj: ['siberia', 'kamchatka', 'irkutsk', 'china', 'japan'] },
+            japan: { name: 'Japan', x: 1110, y: 290, cont: 'as', owner: 'green', armies: 5, adj: ['kamchatka', 'mongolia'] },
+            afghan: { name: 'Afghanistan', x: 810, y: 310, cont: 'as', owner: 'blue', armies: 3, adj: ['russia', 'ural', 'china', 'middle_east', 'india'] },
+            china: { name: 'China', x: 940, y: 390, cont: 'as', owner: 'red', armies: 6, adj: ['ural', 'siberia', 'mongolia', 'afghan', 'india', 'siam'] },
+            middle_east: { name: 'Middle East', x: 740, y: 380, cont: 'as', owner: 'yellow', armies: 4, adj: ['south_eu', 'russia', 'egypt', 'e_afr', 'afghan', 'india'] },
+            india: { name: 'India', x: 860, y: 460, cont: 'as', owner: 'green', armies: 3, adj: ['afghan', 'china', 'middle_east', 'siam'] },
+            siam: { name: 'Siam', x: 980, y: 490, cont: 'as', owner: 'blue', armies: 2, adj: ['china', 'india', 'indonesia'] },
+
+            // OCEANIA
+            indonesia: { name: 'Indonesia', x: 980, y: 590, cont: 'oc', owner: 'red', armies: 4, adj: ['siam', 'new_guinea', 'w_aus'] },
+            new_guinea: { name: 'New Guinea', x: 1100, y: 560, cont: 'oc', owner: 'yellow', armies: 2, adj: ['indonesia', 'w_aus', 'e_aus'] },
+            w_aus: { name: 'W. Australia', x: 1010, y: 700, cont: 'oc', owner: 'green', armies: 3, adj: ['indonesia', 'new_guinea', 'e_aus'] },
+            e_aus: { name: 'E. Australia', x: 1120, y: 680, cont: 'oc', owner: 'blue', armies: 5, adj: ['new_guinea', 'w_aus'] }
+        };
+
+        const currentPlayer = 'red'; // Simula Single Player visuale
+        let state = { phase: 'SELECT_SOURCE', source: null, target: null };
+
+        function getTankSVG(color) {
+            // Icona Vettoriale HD Cararmato
+            return `
+                <g transform="translate(-30, -25) scale(0.7)">
+                    <!-- Cingoli Ombra -->
+                    <rect x="10" y="38" width="60" height="14" rx="7" fill="#000" opacity="0.8"/>
+                    <!-- Cingoli -->
+                    <rect x="8" y="36" width="60" height="14" rx="7" fill="#1e293b" stroke="#000" stroke-width="2"/>
+                    <line x1="15" y1="43" x2="63" y2="43" stroke="#0f172a" stroke-width="3" stroke-dasharray="3,3"/>
+                    <!-- Corpo -->
+                    <path d="M 12 36 L 22 20 L 58 20 L 68 36 Z" fill="${color}" stroke="#000" stroke-width="2.5" stroke-linejoin="round"/>
+                    <path d="M 28 24 L 52 24 L 58 32 L 22 32 Z" fill="#ffffff" opacity="0.25"/>
+                    <!-- Torretta -->
+                    <circle cx="40" cy="18" r="14" fill="${color}" stroke="#000" stroke-width="2.5"/>
+                    <!-- Cannone (Direzionato un po' in alto) -->
+                    <line x1="40" y1="18" x2="85" y2="12" stroke="#000" stroke-width="7" stroke-linecap="round"/>
+                    <line x1="40" y1="18" x2="85" y2="12" stroke="${color}" stroke-width="4" stroke-linecap="round"/>
+                    <!-- Dettaglio Cannone -->
+                    <circle cx="85" cy="12" r="2.5" fill="#1e293b"/>
+                </g>
+            `;
+        }
+
+        function renderMap() {
+            const connectionsLayer = document.getElementById('connections-layer');
+            const territoriesLayer = document.getElementById('territories-layer');
+            
+            connectionsLayer.innerHTML = '';
+            territoriesLayer.innerHTML = '';
+
+            const drawnLines = new Set();
+
+            Object.keys(mapData).forEach(id => {
+                const t = mapData[id];
+                
+                // 1. Linee di Connessione
+                t.adj.forEach(adjId => {
+                    const lineId = [id, adjId].sort().join('-');
+                    if (!drawnLines.has(lineId)) {
+                        const adjT = mapData[adjId];
+                        // Rotta speciale Alaska - Kamchatka (attraversa i bordi)
+                        if (Math.abs(t.x - adjT.x) > 800) {
+                            const left = t.x < adjT.x ? t : adjT;
+                            const right = t.x < adjT.x ? adjT : t;
+                            connectionsLayer.innerHTML += `<line x1="${left.x}" y1="${left.y}" x2="${left.x - 150}" y2="${(left.y + right.y)/2}" stroke="#334155" stroke-width="3" stroke-dasharray="6,6"/>`;
+                            connectionsLayer.innerHTML += `<line x1="${right.x}" y1="${right.y}" x2="${right.x + 150}" y2="${(left.y + right.y)/2}" stroke="#334155" stroke-width="3" stroke-dasharray="6,6"/>`;
+                        } else {
+                            connectionsLayer.innerHTML += `<line x1="${t.x}" y1="${t.y}" x2="${adjT.x}" y2="${adjT.y}" stroke="#334155" stroke-width="3" stroke-dasharray="6,6"/>`;
+                        }
+                        drawnLines.add(lineId);
+                    }
+                });
+
+                // 2. Nodi Interattivi
+                const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                g.setAttribute("class", "map-node");
+                g.setAttribute("transform", `translate(${t.x}, ${t.y})`);
+                g.onclick = () => handleTerritoryClick(id);
+
+                // Base alone colorato
+                const baseStr = `<circle cx="0" cy="0" r="35" fill="var(--cont-${t.cont})" opacity="0.25" stroke="#fff" stroke-width="1.5" stroke-dasharray="4,4"/>`;
+                
+                // Tank
+                const tankColor = fColors[t.owner];
+                const tankStr = getTankSVG(tankColor);
+
+                // Distintivo Armate
+                const badgeStr = `
+                    <circle cx="20" cy="-20" r="14" fill="#0f172a" stroke="${tankColor}" stroke-width="3" style="box-shadow: 0 4px 6px rgba(0,0,0,0.8);"/>
+                    <text x="20" y="-15" fill="#fff" font-size="14" font-weight="900" font-family="sans-serif" text-anchor="middle">${t.armies}</text>
+                `;
+
+                // Nome Territorio (Leggibile)
+                const nameBg = `<rect x="-40" y="30" width="80" height="18" rx="4" fill="#0f172a" opacity="0.7"/>`;
+                const nameStr = `<text x="0" y="43" fill="#e2e8f0" font-size="11" font-weight="bold" font-family="sans-serif" text-anchor="middle" letter-spacing="0.5">${t.name}</text>`;
+
+                g.innerHTML = baseStr + tankStr + badgeStr + nameBg + nameStr;
+                g.id = `node-${id}`;
+                territoriesLayer.appendChild(g);
+            });
+            
+            updateHighlights();
+        }
+
+        function handleTerritoryClick(id) {
+            const t = mapData[id];
+
+            if (state.phase === 'SELECT_SOURCE') {
+                if (t.owner === currentPlayer && t.armies > 1) {
+                    state.source = id;
+                    state.target = null;
+                    state.phase = 'SELECT_TARGET';
+                    updateUIStatus();
+                } else {
+                    shakeNode(id);
+                    if(t.owner !== currentPlayer) showAlert('msg_select_source', 'error');
+                    else showAlert('alert_not_enough', 'error');
+                }
+            } else if (state.phase === 'SELECT_TARGET') {
+                if (id === state.source) {
+                    resetSelection(); // Annulla
+                } else if (mapData[state.source].adj.includes(id) && t.owner !== currentPlayer) {
+                    state.target = id;
+                    state.phase = 'COMBAT_READY';
+                    updateUIStatus();
+                } else if (t.owner === currentPlayer && t.armies > 1) {
+                    state.source = id; // Cambia sorgente
+                    updateUIStatus();
+                } else {
+                    shakeNode(id);
+                }
+            } else if (state.phase === 'COMBAT_READY') {
+                if (id === state.source || id === state.target) {
+                    resetSelection();
+                }
+            }
+        }
+
+        function shakeNode(id) {
+            const el = document.getElementById(`node-${id}`);
+            if(!el) return;
+            el.animate([
+                { transform: `translate(${mapData[id].x}px, ${mapData[id].y}px) rotate(0deg)` },
+                { transform: `translate(${mapData[id].x-5}px, ${mapData[id].y}px) rotate(-10deg)` },
+                { transform: `translate(${mapData[id].x+5}px, ${mapData[id].y}px) rotate(10deg)` },
+                { transform: `translate(${mapData[id].x}px, ${mapData[id].y}px) rotate(0deg)` }
+            ], { duration: 300 });
+        }
+
+        function resetSelection() {
+            state = { phase: 'SELECT_SOURCE', source: null, target: null };
+            document.getElementById('dice-attacker').innerHTML = '';
+            document.getElementById('dice-defender').innerHTML = '';
+            updateUIStatus();
+        }
+
+        function updateHighlights() {
+            // Ripristina tutto
+            document.querySelectorAll('.map-node').forEach(n => {
+                n.classList.remove('selected-source', 'selected-target');
+                n.style.opacity = '1';
+                n.style.filter = 'none';
+            });
+            
+            if (state.source) {
+                document.getElementById(`node-${state.source}`).classList.add('selected-source');
+                
+                // Metti in secondo piano i non adiacenti per chiarire i target validi
+                if(state.phase === 'SELECT_TARGET') {
+                    document.querySelectorAll('.map-node').forEach(n => {
+                        const nId = n.id.replace('node-', '');
+                        if (nId !== state.source && !mapData[state.source].adj.includes(nId)) {
+                            n.style.opacity = '0.4';
+                            n.style.filter = 'grayscale(0.6)';
+                        }
+                    });
+                }
+            }
+            if (state.target) {
+                document.getElementById(`node-${state.target}`).classList.add('selected-target');
+                // Nascondi il resto per focus sul combattimento
+                document.querySelectorAll('.map-node').forEach(n => {
+                    const nId = n.id.replace('node-', '');
+                    if (nId !== state.source && nId !== state.target) {
+                        n.style.opacity = '0.3';
+                        n.style.filter = 'grayscale(0.8)';
+                    }
+                });
+            }
+        }
+
+        function updateUIStatus() {
+            updateHighlights();
+
+            const msgEl = document.getElementById('status-message');
+            const pSource = document.getElementById('panel-source');
+            const pTarget = document.getElementById('panel-target');
+            const pVs = document.getElementById('panel-vs');
+            const pCombat = document.getElementById('panel-combat');
+
+            if (state.phase === 'SELECT_SOURCE') {
+                msgEl.innerText = i18n[currentLang].msg_select_source;
+                msgEl.className = "bg-slate-900/40 p-4 rounded-xl border border-slate-600 text-slate-300 font-semibold text-center transition-colors duration-300";
+                pSource.classList.add('hidden'); pTarget.classList.add('hidden');
+                pVs.classList.add('hidden'); pCombat.classList.add('hidden');
+            } else if (state.phase === 'SELECT_TARGET') {
+                msgEl.innerText = i18n[currentLang].msg_select_target;
+                msgEl.className = "bg-yellow-900/40 p-4 rounded-xl border border-yellow-500/50 text-yellow-300 font-bold text-center shadow-[0_0_15px_rgba(234,179,8,0.2)] transition-colors duration-300";
+                
+                pSource.classList.remove('hidden');
+                document.getElementById('name-source').innerText = mapData[state.source].name;
+                document.getElementById('armies-source').innerText = mapData[state.source].armies;
+                
+                pTarget.classList.add('hidden'); pVs.classList.add('hidden'); pCombat.classList.add('hidden');
+            } else if (state.phase === 'COMBAT_READY') {
+                msgEl.innerText = i18n[currentLang].msg_combat_ready;
+                msgEl.className = "bg-red-900/40 p-4 rounded-xl border border-red-500/50 text-red-300 font-black text-center shadow-[0_0_20px_rgba(239,68,68,0.3)] transition-colors duration-300 animate-pulse";
+                
+                pSource.classList.remove('hidden');
+                document.getElementById('name-source').innerText = mapData[state.source].name;
+                document.getElementById('armies-source').innerText = mapData[state.source].armies;
+                
+                pVs.classList.remove('hidden');
+                
+                pTarget.classList.remove('hidden');
+                document.getElementById('name-target').innerText = mapData[state.target].name;
+                document.getElementById('armies-target').innerText = mapData[state.target].armies;
+
+                pCombat.classList.remove('hidden');
+                pCombat.classList.add('flex'); // Assicura che sia flex per il layout
+            }
+        }
+
+
+        function createDiceHTML(value, colorClass, resultClass = '') {
+            const dots = Array(9).fill('<div class="dot"></div>').join('');
+            return `<div class="dice ${colorClass} ${resultClass}" data-val="${value}">${dots}</div>`;
+        }
+
+        async function executeCombat() {
+            if (state.phase !== 'COMBAT_READY') return;
+            
+            const source = mapData[state.source];
+            const target = mapData[state.target];
+            
+            if (source.armies <= 1) {
+                showAlert('alert_not_enough', 'error');
+                resetSelection();
+                return;
+            }
+
+            const btn = document.getElementById('btn-roll');
+            btn.disabled = true;
+            btn.classList.add('opacity-50', 'pointer-events-none');
+
+            // Regola Risiko: seleziona automaticamente il MAX numero di dadi (Gamer QoL)
+            const attDiceCount = Math.min(3, source.armies - 1);
+            const defDiceCount = Math.min(3, target.armies);
+
+            const attContainer = document.getElementById('dice-attacker');
+            const defContainer = document.getElementById('dice-defender');
+            
+            // Animazione Rolling
+            attContainer.innerHTML = Array(attDiceCount).fill(createDiceHTML(6, 'red rolling')).join('');
+            defContainer.innerHTML = Array(defDiceCount).fill(createDiceHTML(6, 'blue rolling')).join('');
+
+            // Delay cinematografico
+            await new Promise(r => setTimeout(r, 600));
+
+            // Lancio e sorting
+            let attRolls = Array.from({length: attDiceCount}, () => Math.floor(Math.random() * 6) + 1).sort((a,b)=>b-a);
+            let defRolls = Array.from({length: defDiceCount}, () => Math.floor(Math.random() * 6) + 1).sort((a,b)=>b-a);
+
+            // Calcolo risultati e stili visivi dei dadi
+            let attLosses = 0;
+            let defLosses = 0;
+            const comparisons = Math.min(attDiceCount, defDiceCount);
+            
+            let attHtml = '';
+            let defHtml = '';
+
+            for(let i=0; i<Math.max(attDiceCount, defDiceCount); i++) {
+                if (i < comparisons) {
+                    // C'è uno scontro
+                    if(attRolls[i] > defRolls[i]) {
+                        defLosses++;
+                        attHtml += createDiceHTML(attRolls[i], 'red', 'won');
+                        defHtml += createDiceHTML(defRolls[i], 'blue', 'lost');
+                    } else {
+                        attLosses++; // Il difensore vince i pareggi
+                        attHtml += createDiceHTML(attRolls[i], 'red', 'lost');
+                        defHtml += createDiceHTML(defRolls[i], 'blue', 'won');
+                    }
+                } else {
+                    // Dado non confrontato (es. attaccante ha 3 dadi, difensore 2)
+                    if (i < attDiceCount) attHtml += createDiceHTML(attRolls[i], 'red');
+                    if (i < defDiceCount) defHtml += createDiceHTML(defRolls[i], 'blue');
+                }
+            }
+
+            attContainer.innerHTML = attHtml;
+            defContainer.innerHTML = defHtml;
+
+            // Applica Danni visivamente sulla mappa
+            showFloatingDamage(state.source, attLosses, 'red');
+            showFloatingDamage(state.target, defLosses, 'blue');
+
+            setTimeout(() => {
+                source.armies -= attLosses;
+                target.armies -= defLosses;
+
+                if (target.armies <= 0) {
+                    // CONQUISTA! (Auto-move per massima velocità di gioco)
+                    target.owner = source.owner;
+                    // Sposta automaticamente le armate usate nell'attacco che sono sopravvissute
+                    const survivingAttackingArmies = attDiceCount - attLosses;
+                    target.armies = survivingAttackingArmies;
+                    source.armies -= survivingAttackingArmies;
+                    
+                    showAlert('alert_conquered', 'success');
+                    
+                    setTimeout(() => {
+                        renderMap();
+                        resetSelection();
+                    }, 1500);
+                } else {
+                    // Continua combattimento
+                    if (source.armies <= 1) {
+                        resetSelection(); // Finito truppe
+                    } else {
+                        updateUIStatus(); // Aggiorna pannello
+                    }
+                }
+                
+                renderMap();
+                btn.disabled = false;
+                btn.classList.remove('opacity-50', 'pointer-events-none');
+            }, 800);
+        }
+
+        // Effetti visuali danni sulla mappa (Pop-up numbers)
+        function showFloatingDamage(nodeId, amount, colorType) {
+            if (amount === 0) return;
+            const node = mapData[nodeId];
+            const fxLayer = document.getElementById('fx-layer');
+            
+            const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            text.setAttribute("x", node.x + 30);
+            text.setAttribute("y", node.y - 20);
+            text.setAttribute("fill", colorType === 'red' ? '#ef4444' : '#3b82f6');
+            text.setAttribute("class", "damage-text");
+            text.textContent = `-${amount}`;
+            
+            fxLayer.appendChild(text);
+            setTimeout(() => text.remove(), 1000);
+        }
+
+        // Fine Turno Simulato
+        function endTurn() {
+            showAlert('alert_turn_end', 'info');
+            // Aggiungi 3 armate random ai propri territori come "rinforzo"
+            const myTerritories = Object.keys(mapData).filter(k => mapData[k].owner === currentPlayer);
+            for(let i=0; i<3; i++) {
+                if(myTerritories.length > 0) {
+                    const randTerr = myTerritories[Math.floor(Math.random() * myTerritories.length)];
+                    mapData[randTerr].armies++;
+                }
+            }
+            resetSelection();
+            renderMap();
+        }
+
+        // ==========================================
+        // 4. INIZIALIZZAZIONE
+        // ==========================================
+        window.onload = () => {
+            detectLanguage();
+            renderMap();
+        };
+
+    </script>
+</body>
+</html>
